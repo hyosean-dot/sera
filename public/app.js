@@ -60,40 +60,35 @@ function draw(t){
 
   const g=window.seraEyes;
   const hasPerson=Boolean(g&&g.detected);
-  const idleTooLong=!hasPerson||(t-lastActivity>12000&&mode==='idle');
 
   let lookX=0,lookY=0,pitch=0;
   if(hasPerson){
-    g.x+=(g.tx-g.x)*.28;
-    g.y+=(g.ty-g.y)*.28;
-    g.pitch+=(g.tpitch-g.pitch)*.24;
-    g.head+=(g.x-g.head)*.14;
+    g.x+=(g.tx-g.x)*.32;
+    g.y+=(g.ty-g.y)*.32;
+    g.pitch+=(g.tpitch-g.pitch)*.26;
+    g.head+=(g.x-g.head)*.22;
     lookX=clip(g.x,-1,1);
     lookY=clip(g.y,-1,1);
     pitch=clip(g.pitch,-1,1);
   }else if(g){
-    g.x+=(0-g.x)*.12;g.y+=(0-g.y)*.12;g.pitch+=(0-g.pitch)*.12;g.head+=(0-g.head)*.1;
-  }
-
-  if(idleTooLong){
-    const phase=t/1000;
-    lookX=Math.sin(phase*.85)*.8;
-    lookY=Math.sin(phase*1.7)*.2+.1;
-    pitch=Math.sin(phase*1.7)*.24+.14;
+    g.x+=(0-g.x)*.14;g.y+=(0-g.y)*.14;g.pitch+=(0-g.pitch)*.14;g.head+=(0-g.head)*.14;
+    lookX=clip(g.x,-1,1);
+    lookY=clip(g.y,-1,1);
+    pitch=clip(g.pitch,-1,1);
   }
 
   let expressive=speech!=null||Boolean(window.liveMeter&&a>.025);
   let joy=expressive&&mood==='기쁨',soft=expressive&&mood==='공감',wow=expressive&&mood==='놀람',qn=expressive&&mood==='질문',sry=expressive&&mood==='미안함';
-  let breath=Math.sin(t/1550)*1.0+Math.sin(t/4100)*.4;
-  let microTilt=expressive?(Math.sin(t/730)*.012+Math.cos(t/1910)*.007):Math.sin(t/2800)*.006;
-  let microNod=expressive?(Math.sin(t/460)*.016+a*.018):Math.sin(t/2200)*.008;
-  let moodTilt=joy?Math.sin(t/480)*.025:wow?-.02:soft?.02:0;
-  let moodNod=joy?-0.02+Math.sin(t/390)*.016:wow?-0.038:soft?.034:0;
+  let breath=Math.sin(t/1550)*.75+Math.sin(t/4100)*.25;
+  let microTilt=hasPerson?0:(expressive?Math.sin(t/820)*.006:0);
+  let microNod=expressive?(Math.sin(t/520)*.01+a*.012):0;
+  let moodTilt=hasPerson?0:(joy?Math.sin(t/560)*.012:wow?-.012:soft?.012:0);
+  let moodNod=joy?-0.014:wow?-0.025:soft?.024:0;
 
-  // Align head turn and gaze direction to speaker (lookX, lookY)
-  let headTurnX=(hasPerson?(lookX*32 + (g?g.head*10:0)):(idleTooLong?Math.sin(t/950)*24:0));
+  // Focus head & gaze directly on detected speaker; avoid left-right sweeping when tracking
+  let headTurnX=hasPerson?(lookX*38 + (g?g.head*12:0)):(lookX*24);
   let targetTilt=(soft?-.018:joy?.014:wow?.008:qn?.018:sry?-.012:0)-lookX*.065+microTilt+moodTilt;
-  let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+moodNod+(idleTooLong?Math.sin(t/900)*.022:0);
+  let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+moodNod;
 
   tilt+=(targetTilt-tilt)*.14;
   nod+=(targetNod-nod)*.14;
