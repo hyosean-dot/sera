@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),cv=$('face'),ctx=cv.getContext('2d'),img=new Image(),synth=window.speechSynthesis,R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,headYaw=0,lastActivity=performance.now(),watch,nextBlink=2400,blinkStart=0;
+let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,headYaw=0,lastActivity=performance.now(),watch;
 
 let vowelType='A';
 
@@ -204,57 +204,18 @@ function draw(t){
     }
   }
 
-  // Natural periodic eye blink (fast close, smooth reopen)
-  let blinkAmt=0;
-  if(t>=nextBlink&&blinkStart===0){
-    blinkStart=t;
-    let baseInterval=wow?4600:(joy||soft?3100:3600);
-    let jitter=((Math.sin(t*0.0017)+1)*0.5)*1600;
-    nextBlink=t+baseInterval+jitter;
-  }
-  if(blinkStart>0){
-    let elapsed=t-blinkStart;
-    let dur=190;
-    if(elapsed<dur){
-      let p=elapsed/dur;
-      blinkAmt=p<0.42?(p/0.42):Math.max(0,1-(p-0.42)/0.58);
-      blinkAmt=blinkAmt*blinkAmt*(3-2*blinkAmt);
-    }else{
-      blinkStart=0;
-    }
-  }
-
   // Gaze atlas tracks speaker's eyes (eyeLookX, eyeLookY) and stays aligned with head turn
   if(g&&g.atlas.naturalWidth){
     let ix=Math.max(-8,Math.min(8,Math.round(8*eyeLookX)));
     let iy=Math.max(-4,Math.min(4,Math.round(4*eyeLookY)));
     ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*14,366,301,57);
   }
-
-  // Smooth full-lid blink aligned with actual eye centers (x: 438, 586 / y: 373..401) & head turn
-  if(blinkAmt>0.01){
-    for(let cx of [438,586]){
-      let halfW=30;
-      for(let x=cx-halfW;x<cx+halfW;x+=2){
-        let normX=(x-cx)/halfW;
-        let env=Math.sqrt(Math.max(0,1-normX*normX));
-        let lidSpan=26*blinkAmt*(0.35+0.65*env);
-        if(lidSpan>0.4){
-          let sx=x+yawNorm*14;
-          let topY=373;
-          ctx.drawImage(img,x*W,(topY-8)*H,2.2*W,12*H,sx,topY-8+lidSpan*0.45,2.2,12);
-          ctx.fillStyle='rgba(212,164,142,'+(0.78*blinkAmt*(0.4+0.6*env)).toFixed(2)+')';
-          ctx.fillRect(sx,topY+2,2.2,lidSpan);
-        }
-      }
-    }
-  }
 }
 
 function endRec(){clearTimeout(restart);clearTimeout(commit);if(rec){let r=rec;rec=null;r.onresult=r.onend=r.onerror=null;try{r.abort()}catch{}}}
 function halt(){epoch++;endRec();clearTimeout(watch);auto=false;controller?.abort();speech=null;mode='idle';synth?.cancel();$('mic').textContent='음성 대화 시작';$('tone').textContent='차분함';sayStatus('대화를 멈췄습니다.')}
 function again(delay){clearTimeout(restart);if(auto)restart=setTimeout(listen,delay)}
-function deadline(s){let open=/(그런데|그리고|그래서|음|어|저기|하면|지만|는데|하고|다가|,|…)$/.test(s),done=/[.!?。！？]$\vert{}(?:요\vert{}니다\vert{}까요\vert{}어요)$/.test(s);return Math.round(clip(cadence*.65+(open?1650:done?350:850),650,2900))}
+function deadline(s){let open=/(그런데|그리고|그래서|음|어|저기|하면|지만|는데|하고|다가|,|…)$/.test(s),done=/[.!?。！？]$|(?:요|니다|까요|어요)$/.test(s);return Math.round(clip(cadence*.65+(open?1650:done?350:850),650,2900))}
 function listen(){if(!auto||rec||mode!=='idle')return;let r=rec=new R();r.lang='ko-KR';r.interimResults=true;r.continuous=true;let base=$('entry').value.trim();sayStatus('듣고 있습니다…');r.onspeechstart=()=>{lastActivity=now();if(rec===r)clearTimeout(commit)};r.onresult=e=>{if(rec!==r)return;let text=Array.from(e.results,z=>z[0].transcript).join(' ').trim(),s=(base+' '+text).trim().slice(0,1000);$('entry').value=s;setSummary(`듣는 중: ${s}`);let t=now(),gap=t-lastResult;if(gap>150&&gap<2500)cadence=.78*cadence+.22*gap;lastResult=t;clearTimeout(commit);if(s)commit=setTimeout(()=>send(s),deadline(s)+(e.results[e.results.length-1].isFinal?0:550))};r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;halt();sayStatus('마이크를 사용할 수 없습니다. 권한을 확인하거나 글로 입력해 주세요.')};r.onend=()=>{if(rec!==r)return;rec=null;again(220)};try{r.start()}catch{halt();sayStatus('마이크를 시작할 수 없습니다. 글로 입력할 수 있습니다.')}}
 function feeling(s){
   return /놀랍|정말[!?]|세상에|깜짝|뜻밖/.test(s)?'놀람':/걱정|힘들|속상|괜찮|천천히|아쉽|그랬군|어려|지쳤/.test(s)?'공감':/기쁘|기뻐|반가|좋[아겠은]|축하|멋|즐거|행복|잘했/.test(s)?'기쁨':'차분함';
@@ -269,4 +230,23 @@ function pickFemaleKoVoice(){
     || voices.find(v=>!maleHints.test(v.name||''))
     || voices[0];
 }
-if(synth&&synth.addEventListener){synth.addEventListener('voiceschanged',()=>pickFemale
+if(synth&&synth.addEventListener){synth.addEventListener('voiceschanged',()=>pickFemaleKoVoice());}
+
+let speed=172;
+function speak(text){endRec();mode='talk';let id=epoch,parts=text.match(/[^.!?。！？\n]+[.!?。！？]*|[.!?。！？]+/g)||[text],idx=0;
+function finish(failed){if(id!==epoch)return;clearTimeout(watch);speech=null;mode='idle';$('tone').textContent='차분함';sayStatus(failed?'낭독할 수 없어 글로 표시했습니다.':'대답을 마쳤습니다.');again(clip(cadence*.45+120,320,850))}
+function next(){if(id!==epoch)return;if(idx>=parts.length)return finish(false);let s=parts[idx++].trim();if(!s)return next();if(!synth)return finish(true);let u=new SpeechSynthesisUtterance(s),start=0;u.lang='ko-KR';u.voice=pickFemaleKoVoice();mood=feeling(s);u.rate=mood==='공감'?.95:1.02;u.pitch=(mood==='놀람'?1.24:1.15);
+u.onstart=()=>{if(id!==epoch)return;start=now();lastActivity=start;speech={text:s,at:0,time:start,ms:speed};$('tone').textContent=mood;sayStatus('세라가 말하고 있습니다.')};
+u.onboundary=e=>{if(id===epoch&&speech&&e.name!=='sentence'){speech.at=e.charIndex;speech.time=now()}};
+u.onend=()=>{if(id!==epoch)return;clearTimeout(watch);if(start&&s.length>3)speed=clip(.65*speed+.35*(now()-start)/s.length,90,280);speech=null;next()};
+u.onerror=()=>finish(true);
+watch=setTimeout(()=>{if(id!==epoch)return;u.onend=u.onerror=u.onstart=u.onboundary=null;synth.cancel();finish(true)},Math.max(9000,s.length*450+4000));synth.speak(u)}next()}
+
+async function send(s){if(!s.trim()||mode!=='idle')return;s=s.trim().slice(0,1000);endRec();$('entry').value='';mode='wait';sayStatus('세라가 답을 생각하고 있습니다…');line('나',s);let id=epoch,turns=[...history.slice(-8),{role:'user',text:s}];controller=new AbortController();let timer=setTimeout(()=>controller?.abort(),32000);try{let r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Adult-Consent':$('adult').checked?'yes':'no'},body:JSON.stringify({turns}),signal:controller.signal});let d=await r.json();if(id!==epoch)return;if(!r.ok||!d.text)throw Error(d.error||'연결하지 못했습니다.');history=[...turns,{role:'model',text:d.text}];line('세라',d.text);speak(d.text)}catch(e){if(id===epoch){halt();$('entry').value=s;sayStatus(e.name==='SyntaxError'?'서버 배포가 필요합니다. 미리 듣기는 사용할 수 있습니다.':e.message)}}finally{clearTimeout(timer)}}
+
+$('form').onsubmit=e=>{e.preventDefault();if(mode!=='idle'){let was=auto;halt();auto=was;if(was)$('mic').textContent='음성 대화 종료'}send($('entry').value)};
+$('mic').onclick=()=>{if(auto)return halt();halt();auto=true;$('mic').textContent='음성 대화 종료';listen()};
+$('stop').onclick=halt;
+$('demo').onclick=()=>{halt();let s='만나서 반가워요! 힘들 때는 천천히 말해도 괜찮아요. 오늘은 어떤 이야기를 나눌까요?';line('미리 듣기',s);speak(s)};
+if(!R||!window.isSecureContext){$('mic').disabled=true;$('mic').textContent='글로 대화 가능'}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)halt()});
