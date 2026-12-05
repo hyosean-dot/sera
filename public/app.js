@@ -59,32 +59,44 @@ function draw(t){
   round+=(o-round)*.36;
 
   const g=window.seraEyes;
-  const hasTarget=Boolean(g&&(g.detected!==false)&&(typeof g.tx==='number'||typeof g.x==='number'));
+  const hasTarget=Boolean(g&&(g.detected!==false)&&(typeof g.tx==='number'||typeof g.x==='number'||typeof g.eyeX==='number'));
 
-  let lookX=0,lookY=0,pitch=0;
+  let lookX=0,lookY=0,eyeLookX=0,eyeLookY=0,pitch=0;
   if(g){
     if(typeof g.x!=='number')g.x=0;
     if(typeof g.y!=='number')g.y=0;
+    if(typeof g.ex!=='number')g.ex=0;
+    if(typeof g.ey!=='number')g.ey=0;
     if(typeof g.pitch!=='number')g.pitch=0;
     if(typeof g.head!=='number')g.head=0;
     let tx=(typeof g.tx==='number')?g.tx:g.x;
     let ty=(typeof g.ty==='number')?g.ty:g.y;
+    let rawEx=(typeof g.eyeX==='number')?g.eyeX:(typeof g.ex_t==='number')?g.ex_t:tx;
+    let rawEy=(typeof g.eyeY==='number')?g.eyeY:(typeof g.ey_t==='number')?g.ey_t:ty;
     let tp=(typeof g.tpitch==='number')?g.tpitch:g.pitch;
     if(Math.abs(tx)>1.5)tx=tx/512-1;
     if(Math.abs(ty)>1.5)ty=ty/512-1;
+    if(Math.abs(rawEx)>1.5)rawEx=rawEx/512-1;
+    if(Math.abs(rawEy)>1.5)rawEy=rawEy/512-1;
     if(hasTarget){
-      g.x+=(clip(tx,-1,1)-g.x)*.35;
-      g.y+=(clip(ty,-1,1)-g.y)*.35;
-      g.pitch+=(clip(tp,-1,1)-g.pitch)*.28;
-      g.head+=(g.x-g.head)*.24;
+      g.x+=(clip(tx,-1,1)-g.x)*.245;
+      g.y+=(clip(ty,-1,1)-g.y)*.245;
+      g.ex+=(clip(rawEx,-1,1)-g.ex)*.26;
+      g.ey+=(clip(rawEy,-1,1)-g.ey)*.26;
+      g.pitch+=(clip(tp,-1,1)-g.pitch)*.196;
+      g.head+=(g.x-g.head)*.168;
     }else{
-      g.x+=(0-g.x)*.16;
-      g.y+=(0-g.y)*.16;
-      g.pitch+=(0-g.pitch)*.16;
-      g.head+=(0-g.head)*.16;
+      g.x+=(0-g.x)*.112;
+      g.y+=(0-g.y)*.112;
+      g.ex+=(0-g.ex)*.12;
+      g.ey+=(0-g.ey)*.12;
+      g.pitch+=(0-g.pitch)*.112;
+      g.head+=(0-g.head)*.112;
     }
     lookX=clip(g.x*1.45,-1,1);
     lookY=clip(g.y*1.45,-1,1);
+    eyeLookX=clip(g.ex*1.5,-1,1);
+    eyeLookY=clip(g.ey*1.5,-1,1);
     pitch=clip(g.pitch*1.35,-1,1);
   }
 
@@ -101,8 +113,8 @@ function draw(t){
   let targetTilt=(soft?-.018:joy?.014:wow?.008:qn?.018:sry?-.012:0)-lookX*.065+microTilt+moodTilt;
   let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+moodNod;
 
-  tilt+=(targetTilt-tilt)*.14;
-  nod+=(targetNod-nod)*.14;
+  tilt+=(targetTilt-tilt)*.1;
+  nod+=(targetNod-nod)*.1;
 
   ctx.setTransform(.75,0,0,.75,0,0);
   ctx.translate(512,620);
@@ -122,24 +134,28 @@ function draw(t){
     ctx.drawImage(img,sx*W,0,4.1*W,1024*H,dx,0,dw,1024);
   }
 
-  // Subtle emotion-driven facial muscle shifts (cheek/nasolabial & chin/jaw lift)
-  let cheekLift=joy?-3.2:wow?-2.2:soft?1.4:sry?1.8:0;
-  let jawShiftY=joy?-1.5:wow?2.8:soft?1.2:sry?1.6:0;
+  // Emotion-driven facial muscle shifts (cheek/zygomatic, nasolabial, brow muscle & chin/jaw)
+  let exprAmp=expressive?1:.65;
+  let cheekLift=(joy?-4.4:wow?-2.8:soft?1.9:sry?2.4:0)*exprAmp;
+  let cheekPullX=(joy?2.2:wow?-1.2:soft?-0.8:0)*exprAmp;
+  let jawShiftY=(joy?-2.0:wow?3.6:soft?1.6:sry?2.2:0)*exprAmp;
   for(let side of [-1,1]){
-    let cx=512+side*118;
-    for(let mx=cx-48;mx<cx+48;mx+=4){
-      let mw=Math.cos((mx-cx)/48*Math.PI/2)**2;
-      let mdy=cheekLift*mw*(0.7+0.3*Math.sin(t/520+side));
-      if(Math.abs(mdy)>0.15){
-        ctx.drawImage(img,mx*W,455*H,4.2*W,95*H,mx+yawNorm*11,455+mdy,4.2,95);
+    let cx=512+side*116;
+    for(let mx=cx-52;mx<cx+52;mx+=4){
+      let mw=Math.cos((mx-cx)/52*Math.PI/2)**2;
+      let pulse=0.75+0.25*Math.sin(t/520+side);
+      let mdy=cheekLift*mw*pulse;
+      let mdx=side*cheekPullX*mw*pulse;
+      if(Math.abs(mdy)>0.15||Math.abs(mdx)>0.15){
+        ctx.drawImage(img,mx*W,448*H,4.3*W,108*H,mx+yawNorm*11+mdx,448+mdy,4.3,108);
       }
     }
   }
   if(Math.abs(jawShiftY)>0.2){
-    for(let jx=440;jx<584;jx+=4){
-      let jw=Math.cos((jx-512)/72*Math.PI/2)**2;
+    for(let jx=436;jx<588;jx+=4){
+      let jw=Math.cos((jx-512)/76*Math.PI/2)**2;
       let jdy=jawShiftY*jw;
-      ctx.drawImage(img,jx*W,610*H,4.2*W,115*H,jx+yawNorm*10,610+jdy,4.2,115);
+      ctx.drawImage(img,jx*W,605*H,4.3*W,125*H,jx+yawNorm*10,605+jdy,4.3,125);
     }
   }
 
@@ -183,10 +199,10 @@ function draw(t){
     }
   }
 
-  // Gaze atlas aligned with head-turn offset so eyes and head face the same direction
+  // Gaze atlas tracks speaker's eyes (eyeLookX, eyeLookY) and stays aligned with head turn
   if(g&&g.atlas.naturalWidth){
-    let ix=Math.max(-8,Math.min(8,Math.round(8*lookX)));
-    let iy=Math.max(-4,Math.min(4,Math.round(4*lookY)));
+    let ix=Math.max(-8,Math.min(8,Math.round(8*eyeLookX)));
+    let iy=Math.max(-4,Math.min(4,Math.round(4*eyeLookY)));
     ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*14,366,301,57);
   }
 }
@@ -195,7 +211,7 @@ function endRec(){clearTimeout(restart);clearTimeout(commit);if(rec){let r=rec;r
 function halt(){epoch++;endRec();clearTimeout(watch);auto=false;controller?.abort();speech=null;mode='idle';synth?.cancel();$('mic').textContent='음성 대화 시작';$('tone').textContent='차분함';sayStatus('대화를 멈췄습니다.')}
 function again(delay){clearTimeout(restart);if(auto)restart=setTimeout(listen,delay)}
 function deadline(s){let open=/(그런데|그리고|그래서|음|어|저기|하면|지만|는데|하고|다가|,|…)$/.test(s),done=/[.!?。！？]$|(?:요|니다|까요|어요)$/.test(s);return Math.round(clip(cadence*.65+(open?1650:done?350:850),650,2900))}
-function listen(){if(!auto||rec||mode!=='idle')return;let r=rec=new R();r.lang='ko-KR';r.interimResults=true;r.continuous=true;let base=$('entry').value.trim();sayStatus('듣고 있습니다…');r.onspeechstart=()=>{lastActivity=now();if(rec===r)clearTimeout(commit)};r.onresult=e=>{if(rec!==r)return;let text=Array.from(e.results,z=>z[0].transcript).join(' ').trim(),s=(base+' '+text).trim().slice(0,1000);$('entry').value=s;setSummary(`듣는 중: ${s}`);let t=now(),gap=t-lastResult;if(gap>150&&gap<2500)cadence=.78*cadence+.22*gap;lastResult=t;clearTimeout(commit);if(s)commit=setTimeout(()=>send(s),deadline(s)+(e.results[e.results.length-1].isFinal?0:550))};r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;halt();sayStatus('마이크를 사용할 수 없습니다. 권한을 확인하거나 글로 입력해 주세요.')};r.onend=()=>{if(rec!==r)return;rec=null;again(220)};try{r.start()}catch{halt();sayStatus('마이크를 시작할 수 없습니다. 글로 입력할 수 있습니다.')}}
+function listen(){if(!auto||rec||mode!=='idle')return;let r=rec=new R();r.lang='ko-KR';r.interimResults=true;r.continuous=true;let base=$('entry').value.trim();sayStatus('듣고 있습니다…');r.onspeechstart=()=>{if(rec===r)clearTimeout(commit)};r.onresult=e=>{if(rec!==r)return;let text=Array.from(e.results,z=>z[0].transcript).join(' ').trim(),s=(base+' '+text).trim().slice(0,1000);$('entry').value=s;setSummary(`듣는 중: ${s}`);let t=now(),gap=t-lastResult;if(gap>150&&gap<2500)cadence=.78*cadence+.22*gap;lastResult=t;clearTimeout(commit);if(s)commit=setTimeout(()=>send(s),deadline(s)+(e.results[e.results.length-1].isFinal?0:550))};r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;halt();sayStatus('마이크를 사용할 수 없습니다. 권한을 확인하거나 글로 입력해 주세요.')};r.onend=()=>{if(rec!==r)return;rec=null;again(220)};try{r.start()}catch{halt();sayStatus('마이크를 시작할 수 없습니다. 글로 입력할 수 있습니다.')}}
 function feeling(s){
   return /놀랍|정말[!?]|세상에|깜짝|뜻밖/.test(s)?'놀람':/걱정|힘들|속상|괜찮|천천히|아쉽|그랬군|어려|지쳤/.test(s)?'공감':/기쁘|기뻐|반가|좋[아겠은]|축하|멋|즐거|행복|잘했/.test(s)?'기쁨':'차분함';
 }
