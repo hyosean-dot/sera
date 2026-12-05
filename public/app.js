@@ -204,7 +204,7 @@ function draw(t){
     }
   }
 
-  // Natural periodic eye blink (fast close ~80ms, reopen ~110ms) + gaze atlas tracking
+  // Natural periodic eye blink (fast close, smooth reopen)
   let blinkAmt=0;
   if(t>=nextBlink&&blinkStart===0){
     blinkStart=t;
@@ -231,14 +231,18 @@ function draw(t){
     ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*14,366,301,57);
   }
 
-  // Eyelid closure overlay during blink aligned with head turn
+  // Blink directly over the actual eye positions (x~442 and x~582, y~376) aligned with head turn
   if(blinkAmt>0.01){
-    for(let cx of [414,610]){
-      for(let x=cx-62;x<cx+62;x+=3){
-        let bw=Math.cos((x-cx)/62*Math.PI/2)**2;
-        let lidH=Math.max(0,(36*blinkAmt*bw));
-        if(lidH>0.4){
-          ctx.drawImage(img,x*W,356*H,3.4*W,28*H,x+yawNorm*13.5,358,3.4,lidH);
+    for(let cx of [442,582]){
+      let halfW=36;
+      for(let x=cx-halfW;x<cx+halfW;x+=2){
+        let bw=Math.cos((x-cx)/halfW*Math.PI/2)**2;
+        let closeH=22*blinkAmt*bw;
+        if(closeH>0.3){
+          let sx=x+yawNorm*14;
+          ctx.drawImage(img,x*W,362*H,2.2*W,14*H,sx,362+closeH*0.55,2.2,Math.max(1,14+closeH*0.45));
+          ctx.fillStyle='rgba(205,158,136,'+(0.55*blinkAmt*bw).toFixed(2)+')';
+          ctx.fillRect(sx,374,2.2,closeH);
         }
       }
     }
