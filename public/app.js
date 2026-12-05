@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),cv=$('face'),ctx=cv.getContext('2d'),img=new Image(),synth=window.speechSynthesis,R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,headYaw=0,lastActivity=performance.now(),watch;
+let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,headYaw=0,lastActivity=performance.now(),watch,nextBlink=2400,blinkStart=0;
 
 let vowelType='A';
 
@@ -204,11 +204,44 @@ function draw(t){
     }
   }
 
+  // Natural periodic eye blink (fast close ~80ms, reopen ~110ms) + gaze atlas tracking
+  let blinkAmt=0;
+  if(t>=nextBlink&&blinkStart===0){
+    blinkStart=t;
+    let baseInterval=wow?4600:(joy||soft?3100:3600);
+    let jitter=((Math.sin(t*0.0017)+1)*0.5)*1600;
+    nextBlink=t+baseInterval+jitter;
+  }
+  if(blinkStart>0){
+    let elapsed=t-blinkStart;
+    let dur=190;
+    if(elapsed<dur){
+      let p=elapsed/dur;
+      blinkAmt=p<0.42?(p/0.42):Math.max(0,1-(p-0.42)/0.58);
+      blinkAmt=blinkAmt*blinkAmt*(3-2*blinkAmt);
+    }else{
+      blinkStart=0;
+    }
+  }
+
   // Gaze atlas tracks speaker's eyes (eyeLookX, eyeLookY) and stays aligned with head turn
   if(g&&g.atlas.naturalWidth){
     let ix=Math.max(-8,Math.min(8,Math.round(8*eyeLookX)));
     let iy=Math.max(-4,Math.min(4,Math.round(4*eyeLookY)));
     ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*14,366,301,57);
+  }
+
+  // Eyelid closure overlay during blink aligned with head turn
+  if(blinkAmt>0.01){
+    for(let cx of [414,610]){
+      for(let x=cx-62;x<cx+62;x+=3){
+        let bw=Math.cos((x-cx)/62*Math.PI/2)**2;
+        let lidH=Math.max(0,(36*blinkAmt*bw));
+        if(lidH>0.4){
+          ctx.drawImage(img,x*W,356*H,3.4*W,28*H,x+yawNorm*13.5,358,3.4,lidH);
+        }
+      }
+    }
   }
 }
 
