@@ -64,58 +64,82 @@ function draw(t){
 
   let lookX=0,lookY=0,pitch=0;
   if(hasPerson){
-    g.x+=(g.tx-g.x)*.24;
-    g.y+=(g.ty-g.y)*.24;
-    g.pitch+=(g.tpitch-g.pitch)*.2;
-    g.head+=(g.x-g.head)*.065;
-    lookX=g.x;lookY=g.y;pitch=g.pitch;
+    g.x+=(g.tx-g.x)*.28;
+    g.y+=(g.ty-g.y)*.28;
+    g.pitch+=(g.tpitch-g.pitch)*.24;
+    g.head+=(g.x-g.head)*.14;
+    lookX=clip(g.x,-1,1);
+    lookY=clip(g.y,-1,1);
+    pitch=clip(g.pitch,-1,1);
   }else if(g){
-    g.x+=(0-g.x)*.1;g.y+=(0-g.y)*.1;g.pitch+=(0-g.pitch)*.1;g.head+=(0-g.head)*.08;
+    g.x+=(0-g.x)*.12;g.y+=(0-g.y)*.12;g.pitch+=(0-g.pitch)*.12;g.head+=(0-g.head)*.1;
   }
 
   if(idleTooLong){
     const phase=t/1000;
-    lookX=Math.sin(phase*.85)*.85;
-    lookY=Math.sin(phase*1.7)*.22+.12;
-    pitch=Math.sin(phase*1.7)*.28+.18;
+    lookX=Math.sin(phase*.85)*.8;
+    lookY=Math.sin(phase*1.7)*.2+.1;
+    pitch=Math.sin(phase*1.7)*.24+.14;
   }
 
   let expressive=speech!=null||Boolean(window.liveMeter&&a>.025);
   let joy=expressive&&mood==='기쁨',soft=expressive&&mood==='공감',wow=expressive&&mood==='놀람',qn=expressive&&mood==='질문',sry=expressive&&mood==='미안함';
-  let breath=Math.sin(t/1550)*1.1+Math.sin(t/4100)*.45;
-  let turnMood=joy?Math.sin(t/520)*.32:wow?Math.sin(t/260)*.22:soft?Math.sin(t/1450)*.26:Math.sin(t/2600)*.14;
-  let turnX=(idleTooLong?Math.sin(t/950)*26:lookX*24)+turnMood*22;
-  let microTilt=expressive?(Math.sin(t/730)*.016+Math.cos(t/1910)*.01):Math.sin(t/2800)*.008;
-  let microNod=expressive?(Math.sin(t/460)*.02+a*.022):Math.sin(t/2200)*.009;
-  let moodTilt=joy?Math.sin(t/480)*.035:wow?-.025:soft?.026:0;
-  let moodNod=joy?-0.025+Math.sin(t/390)*.02:wow?-0.045:soft?.042:0;
-  let targetTilt=(soft?-.022:joy?.018:wow?.01:qn?.022:sry?-.014:0)-lookX*.055+microTilt+moodTilt;
-  let targetNod=(soft?.034:qn?-.025:sry?.035:0)+pitch*.07+microNod+moodNod+(idleTooLong?Math.sin(t/900)*.028:0);
+  let breath=Math.sin(t/1550)*1.0+Math.sin(t/4100)*.4;
+  let microTilt=expressive?(Math.sin(t/730)*.012+Math.cos(t/1910)*.007):Math.sin(t/2800)*.006;
+  let microNod=expressive?(Math.sin(t/460)*.016+a*.018):Math.sin(t/2200)*.008;
+  let moodTilt=joy?Math.sin(t/480)*.025:wow?-.02:soft?.02:0;
+  let moodNod=joy?-0.02+Math.sin(t/390)*.016:wow?-0.038:soft?.034:0;
 
-  tilt+=(targetTilt-tilt)*.13;
-  nod+=(targetNod-nod)*.13;
+  // Align head turn and gaze direction to speaker (lookX, lookY)
+  let headTurnX=(hasPerson?(lookX*32 + (g?g.head*10:0)):(idleTooLong?Math.sin(t/950)*24:0));
+  let targetTilt=(soft?-.018:joy?.014:wow?.008:qn?.018:sry?-.012:0)-lookX*.065+microTilt+moodTilt;
+  let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+moodNod+(idleTooLong?Math.sin(t/900)*.022:0);
+
+  tilt+=(targetTilt-tilt)*.14;
+  nod+=(targetNod-nod)*.14;
 
   ctx.setTransform(.75,0,0,.75,0,0);
   ctx.translate(512,620);
-  ctx.translate(turnX*.55,nod*160+lookY*14);
+  ctx.translate(headTurnX*.65,nod*160+lookY*18);
   ctx.rotate(tilt);
   ctx.scale(1.02+breath*.0008,1.02+breath*.0018);
-  ctx.translate(-512,-620+breath+(expressive?Math.sin(t/(soft?580:340))*2.4:0));
+  ctx.translate(-512,-620+breath+(expressive?Math.sin(t/(soft?580:340))*2.0:0));
 
   let W=img.naturalWidth/1024,H=img.naturalHeight/1024;
-  // Horizontal head-turn perspective strip remap across face width
-  let yawNorm=clip(turnX/48,-0.85,0.85);
+  // Horizontal head-turn perspective strip remap synchronized with gaze X
+  let yawNorm=clip(headTurnX/46,-0.85,0.85);
   for(let sx=260;sx<764;sx+=4){
     let nx=(sx-512)/252;
-    let persp=1 - yawNorm*nx*0.18;
-    let dx=512 + (sx-512)*persp + yawNorm*28*(1 - nx*nx*0.45);
+    let persp=1 - yawNorm*nx*0.17;
+    let dx=512 + (sx-512)*persp + yawNorm*24*(1 - nx*nx*0.45);
     let dw=4.1*persp;
     ctx.drawImage(img,sx*W,0,4.1*W,1024*H,dx,0,dw,1024);
   }
 
-  // Lip center line calibrated to seam: 575, with strong emotion lift/open
-  let mouthLift=(joy?-4.5:wow?3.5:soft?1.5:0);
-  let smileBoost=joy?(1.22+Math.max(0,Math.sin(t/450))*.18):wow?1.35:soft?.92:1.0;
+  // Subtle emotion-driven facial muscle shifts (cheek/nasolabial & chin/jaw lift)
+  let cheekLift=joy?-3.2:wow?-2.2:soft?1.4:sry?1.8:0;
+  let jawShiftY=joy?-1.5:wow?2.8:soft?1.2:sry?1.6:0;
+  for(let side of [-1,1]){
+    let cx=512+side*118;
+    for(let mx=cx-48;mx<cx+48;mx+=4){
+      let mw=Math.cos((mx-cx)/48*Math.PI/2)**2;
+      let mdy=cheekLift*mw*(0.7+0.3*Math.sin(t/520+side));
+      if(Math.abs(mdy)>0.15){
+        ctx.drawImage(img,mx*W,455*H,4.2*W,95*H,mx+yawNorm*11,455+mdy,4.2,95);
+      }
+    }
+  }
+  if(Math.abs(jawShiftY)>0.2){
+    for(let jx=440;jx<584;jx+=4){
+      let jw=Math.cos((jx-512)/72*Math.PI/2)**2;
+      let jdy=jawShiftY*jw;
+      ctx.drawImage(img,jx*W,610*H,4.2*W,115*H,jx+yawNorm*10,610+jdy,4.2,115);
+    }
+  }
+
+  // Lip center line calibrated to seam: 575, aligned with head turn & emotion
+  let mouthLift=(joy?-4.2:wow?3.2:soft?1.4:0);
+  let smileBoost=joy?(1.2+Math.max(0,Math.sin(t/450))*.16):wow?1.32:soft?.92:1.0;
   for(let x=474;x<550;x+=2){
     let d=(x-512)/38,k=Math.max(0,1-d*d);
     let seam=575+1.8*Math.cos(d*2.5)+mouthLift*k;
@@ -124,7 +148,7 @@ function draw(t){
     let openH=level*15.5*k*heightMult+(wow&&expressive?3.2*k:0);
     let up=seam-openH*0.38-(joy?2.8:wow?2.2:0)*k;
     let down=seam+openH*0.68+(joy?1.6:wow?2.4:0)*k;
-    let dx=512+(x-512)*widthMult-round*1.5*d*k+yawNorm*12;
+    let dx=512+(x-512)*widthMult-round*1.5*d*k+yawNorm*14;
     let ww=2.25*widthMult;
 
     ctx.drawImage(img,x*W,553*H,2.2*W,(seam-553)*H,dx,553+mouthLift*.4,ww,Math.max(0,up-(553+mouthLift*.4)));
@@ -139,8 +163,8 @@ function draw(t){
     ctx.drawImage(img,x*W,seam*H,2.2*W,(609-seam)*H,dx,down,ww,Math.max(0,609-down));
   }
 
-  // Strong emotion-driven brow & eye-lid expression
-  let moodBrow=joy?-4.5:wow?-13:soft?5.5:0;
+  // Emotion-driven brow & eye-lid expression aligned with head turn
+  let moodBrow=joy?-4.2:wow?-12:soft?5.0:0;
   for(let cx of [414,610])for(let x=cx-74;x<cx+74;x+=3){
     let w=Math.cos((x-cx)/74*Math.PI/2)**2;
     let isLeftEye=cx===414;
@@ -148,15 +172,16 @@ function draw(t){
     let sryOffset=sry?(w>.5?-4:1.5):0;
     let dy=w*(wow?-7:soft?-2.5:joy?-1.5:qnOffset+sryOffset)+moodBrow*w;
     if(dy!==0){
-      ctx.drawImage(img,x*W,330*H,3.5*W,48*H,x+yawNorm*10,330,3.5,48+dy);
-      ctx.drawImage(img,x*W,378*H,3.5*W,34*H,x+yawNorm*10,378+dy,3.5,34-dy);
+      ctx.drawImage(img,x*W,330*H,3.5*W,48*H,x+yawNorm*13,330,3.5,48+dy);
+      ctx.drawImage(img,x*W,378*H,3.5*W,34*H,x+yawNorm*13,378+dy,3.5,34-dy);
     }
   }
 
+  // Gaze atlas aligned with head-turn offset so eyes and head face the same direction
   if(g&&g.atlas.naturalWidth){
     let ix=Math.max(-8,Math.min(8,Math.round(8*lookX)));
     let iy=Math.max(-4,Math.min(4,Math.round(4*lookY)));
-    if(ix||iy)ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361,366,301,57);
+    if(ix||iy)ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*13,366,301,57);
   }
 }
 
