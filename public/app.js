@@ -211,14 +211,26 @@ function endRec(){clearTimeout(restart);clearTimeout(commit);if(rec){let r=rec;r
 function halt(){epoch++;endRec();clearTimeout(watch);auto=false;controller?.abort();speech=null;mode='idle';synth?.cancel();$('mic').textContent='음성 대화 시작';$('tone').textContent='차분함';sayStatus('대화를 멈췄습니다.')}
 function again(delay){clearTimeout(restart);if(auto)restart=setTimeout(listen,delay)}
 function deadline(s){let open=/(그런데|그리고|그래서|음|어|저기|하면|지만|는데|하고|다가|,|…)$/.test(s),done=/[.!?。！？]$|(?:요|니다|까요|어요)$/.test(s);return Math.round(clip(cadence*.65+(open?1650:done?350:850),650,2900))}
-function listen(){if(!auto||rec||mode!=='idle')return;let r=rec=new R();r.lang='ko-KR';r.interimResults=true;r.continuous=true;let base=$('entry').value.trim();sayStatus('듣고 있습니다…');r.onspeechstart=()=>{if(rec===r)clearTimeout(commit)};r.onresult=e=>{if(rec!==r)return;let text=Array.from(e.results,z=>z[0].transcript).join(' ').trim(),s=(base+' '+text).trim().slice(0,1000);$('entry').value=s;setSummary(`듣는 중: ${s}`);let t=now(),gap=t-lastResult;if(gap>150&&gap<2500)cadence=.78*cadence+.22*gap;lastResult=t;clearTimeout(commit);if(s)commit=setTimeout(()=>send(s),deadline(s)+(e.results[e.results.length-1].isFinal?0:550))};r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;halt();sayStatus('마이크를 사용할 수 없습니다. 권한을 확인하거나 글로 입력해 주세요.')};r.onend=()=>{if(rec!==r)return;rec=null;again(220)};try{r.start()}catch{halt();sayStatus('마이크를 시작할 수 없습니다. 글로 입력할 수 있습니다.')}}
+function listen(){if(!auto||rec||mode!=='idle')return;let r=rec=new R();r.lang='ko-KR';r.interimResults=true;r.continuous=true;let base=$('entry').value.trim();sayStatus('듣고 있습니다…');r.onspeechstart=()=>{lastActivity=now();if(rec===r)clearTimeout(commit)};r.onresult=e=>{if(rec!==r)return;let text=Array.from(e.results,z=>z[0].transcript).join(' ').trim(),s=(base+' '+text).trim().slice(0,1000);$('entry').value=s;setSummary(`듣는 중: ${s}`);let t=now(),gap=t-lastResult;if(gap>150&&gap<2500)cadence=.78*cadence+.22*gap;lastResult=t;clearTimeout(commit);if(s)commit=setTimeout(()=>send(s),deadline(s)+(e.results[e.results.length-1].isFinal?0:550))};r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;halt();sayStatus('마이크를 사용할 수 없습니다. 권한을 확인하거나 글로 입력해 주세요.')};r.onend=()=>{if(rec!==r)return;rec=null;again(220)};try{r.start()}catch{halt();sayStatus('마이크를 시작할 수 없습니다. 글로 입력할 수 있습니다.')}}
 function feeling(s){
   return /놀랍|정말[!?]|세상에|깜짝|뜻밖/.test(s)?'놀람':/걱정|힘들|속상|괜찮|천천히|아쉽|그랬군|어려|지쳤/.test(s)?'공감':/기쁘|기뻐|반가|좋[아겠은]|축하|멋|즐거|행복|잘했/.test(s)?'기쁨':'차분함';
 }
+function pickFemaleKoVoice(){
+  if(!synth||!synth.getVoices)return null;
+  const voices=synth.getVoices().filter(v=>/ko/i.test(v.lang||''));
+  if(!voices.length)return null;
+  const femaleHints=/female|woman|girl|seon|yuna|sun-hi|sunhi|sora|jiyeon|minji|heami|nara|다은|서연|유나|지연|민지|소라|선희|여|여성/i;
+  const maleHints=/male|man|boy|inhyeok|hyunsu|junho|minho|남|남성/i;
+  return voices.find(v=>femaleHints.test(v.name||''))
+    || voices.find(v=>!maleHints.test(v.name||''))
+    || voices[0];
+}
+if(synth&&synth.addEventListener){synth.addEventListener('voiceschanged',()=>pickFemaleKoVoice());}
+
 let speed=172;
 function speak(text){endRec();mode='talk';let id=epoch,parts=text.match(/[^.!?。！？\n]+[.!?。！？]*|[.!?。！？]+/g)||[text],idx=0;
 function finish(failed){if(id!==epoch)return;clearTimeout(watch);speech=null;mode='idle';$('tone').textContent='차분함';sayStatus(failed?'낭독할 수 없어 글로 표시했습니다.':'대답을 마쳤습니다.');again(clip(cadence*.45+120,320,850))}
-function next(){if(id!==epoch)return;if(idx>=parts.length)return finish(false);let s=parts[idx++].trim();if(!s)return next();if(!synth)return finish(true);let u=new SpeechSynthesisUtterance(s),start=0;u.lang='ko-KR';u.voice=synth.getVoices().find(v=>v.lang.startsWith('ko'))||null;mood=feeling(s);u.rate=mood==='공감'?.93:1;u.pitch=mood==='놀람'?1.08:1;
+function next(){if(id!==epoch)return;if(idx>=parts.length)return finish(false);let s=parts[idx++].trim();if(!s)return next();if(!synth)return finish(true);let u=new SpeechSynthesisUtterance(s),start=0;u.lang='ko-KR';u.voice=pickFemaleKoVoice();mood=feeling(s);u.rate=mood==='공감'?.95:1.02;u.pitch=(mood==='놀람'?1.24:1.15);
 u.onstart=()=>{if(id!==epoch)return;start=now();lastActivity=start;speech={text:s,at:0,time:start,ms:speed};$('tone').textContent=mood;sayStatus('세라가 말하고 있습니다.')};
 u.onboundary=e=>{if(id===epoch&&speech&&e.name!=='sentence'){speech.at=e.charIndex;speech.time=now()}};
 u.onend=()=>{if(id!==epoch)return;clearTimeout(watch);if(start&&s.length>3)speed=clip(.65*speed+.35*(now()-start)/s.length,90,280);speech=null;next()};
