@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),cv=$('face'),ctx=cv.getContext('2d'),img=new Image(),synth=window.speechSynthesis,R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,lastActivity=performance.now(),watch;
+let mode='idle',auto=false,rec=null,restart,commit,epoch=0,controller,history=[],lastResult=0,cadence=640,speech=null,mood='차분함',level=0,round=0,lastDraw=0,tilt=0,nod=0,headYaw=0,lastActivity=performance.now(),watch;
 
 let vowelType='A';
 
@@ -84,14 +84,14 @@ function draw(t){
       g.ex+=(clip(rawEx,-1,1)-g.ex)*.26;
       g.ey+=(clip(rawEy,-1,1)-g.ey)*.26;
       g.pitch+=(clip(tp,-1,1)-g.pitch)*.196;
-      g.head+=(g.x-g.head)*.168;
+      g.head+=(g.x-g.head)*.084;
     }else{
       g.x+=(0-g.x)*.112;
       g.y+=(0-g.y)*.112;
       g.ex+=(0-g.ex)*.12;
       g.ey+=(0-g.ey)*.12;
       g.pitch+=(0-g.pitch)*.112;
-      g.head+=(0-g.head)*.112;
+      g.head+=(0-g.head)*.056;
     }
     lookX=clip(g.x*1.45,-1,1);
     lookY=clip(g.y*1.45,-1,1);
@@ -108,13 +108,15 @@ function draw(t){
   let moodTilt=hasTarget?0:(joy?Math.sin(t/560)*.012:wow?-.012:soft?.012:0);
   let moodNod=joy?-0.014:wow?-0.025:soft?.024:0;
 
-  // Focus head & gaze directly on detected speaker; avoid left-right sweeping when tracking
-  let headTurnX=hasTarget?(lookX*56 + (g?g.head*18:0)):(lookX*28);
+  // Focus head & gaze directly on detected speaker; head turn speed reduced to ~50%
+  let targetTurnX=hasTarget?(lookX*56 + (g?g.head*18:0)):(lookX*28);
+  headYaw+=(targetTurnX-headYaw)*.06;
+  let headTurnX=headYaw;
   let targetTilt=(soft?-.018:joy?.014:wow?.008:qn?.018:sry?-.012:0)-lookX*.065+microTilt+moodTilt;
   let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+moodNod;
 
-  tilt+=(targetTilt-tilt)*.1;
-  nod+=(targetNod-nod)*.1;
+  tilt+=(targetTilt-tilt)*.05;
+  nod+=(targetNod-nod)*.05;
 
   ctx.setTransform(.75,0,0,.75,0,0);
   ctx.translate(512,620);
@@ -124,14 +126,17 @@ function draw(t){
   ctx.translate(-512,-620+breath+(expressive?Math.sin(t/(soft?580:340))*2.0:0));
 
   let W=img.naturalWidth/1024,H=img.naturalHeight/1024;
-  // Horizontal head-turn perspective strip remap synchronized with gaze X
-  let yawNorm=clip(headTurnX/46,-0.85,0.85);
-  for(let sx=260;sx<764;sx+=4){
-    let nx=(sx-512)/252;
-    let persp=1 - yawNorm*nx*0.17;
-    let dx=512 + (sx-512)*persp + yawNorm*24*(1 - nx*nx*0.45);
-    let dw=4.1*persp;
-    ctx.drawImage(img,sx*W,0,4.1*W,1024*H,dx,0,dw,1024);
+  // Restore full portrait background cleanly, then apply head-turn strip warp on face region
+  ctx.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,0,0,1024,1024);
+  let yawNorm=clip(headTurnX/46,-0.75,0.75);
+  if(Math.abs(yawNorm)>0.01){
+    for(let sx=276;sx<748;sx+=4){
+      let nx=(sx-512)/236;
+      let persp=1 - yawNorm*nx*0.14;
+      let dx=512 + (sx-512)*persp + yawNorm*18*(1 - nx*nx*0.55);
+      let dw=4.1*persp;
+      ctx.drawImage(img,sx*W,140*H,4.1*W,640*H,dx,140,dw,640);
+    }
   }
 
   // Emotion-driven facial muscle shifts (cheek/zygomatic, nasolabial, brow muscle & chin/jaw)
