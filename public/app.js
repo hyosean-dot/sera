@@ -17,7 +17,7 @@ function setSummary(t){
 }
 const sayStatus=t=>{$('status').textContent=t;setSummary(t)},now=()=>performance.now(),clip=(x,a,b)=>Math.max(a,Math.min(b,x));
 function line(w,t){
-  let p=document.createElement('p'),b=document.createElement('b');
+let p=document.createElement('p'),b=document.createElement('b');
   b.textContent=w+'\u3000';
   p.append(b,document.createTextNode(t));
   $('log').append(p);
@@ -82,38 +82,52 @@ function draw(t){
 
   let expressive=speech!=null||Boolean(window.liveMeter&&a>.025);
   let joy=expressive&&mood==='기쁨',soft=expressive&&mood==='공감',wow=expressive&&mood==='놀람',qn=expressive&&mood==='질문',sry=expressive&&mood==='미안함';
-  let breath=Math.sin(t/1550)*.9+Math.sin(t/4100)*.35;
-  let microTilt=expressive?(Math.sin(t/730)*.008+Math.cos(t/1910)*.005):Math.sin(t/2800)*.004;
-  let microNod=expressive?(Math.sin(t/520)*.01+a*.012):Math.sin(t/2200)*.005;
-  let targetTilt=(soft?-.015:joy?.012:wow?.006:qn?.018:sry?-.01:0)-lookX*.045+microTilt;
-  let targetNod=(soft?.028:qn?-.02:sry?.03:0)+pitch*.065+microNod+(idleTooLong?Math.sin(t/900)*.022:0);
+  let breath=Math.sin(t/1550)*1.1+Math.sin(t/4100)*.45;
+  let turnMood=joy?Math.sin(t/520)*.32:wow?Math.sin(t/260)*.22:soft?Math.sin(t/1450)*.26:Math.sin(t/2600)*.14;
+  let turnX=(idleTooLong?Math.sin(t/950)*26:lookX*24)+turnMood*22;
+  let microTilt=expressive?(Math.sin(t/730)*.016+Math.cos(t/1910)*.01):Math.sin(t/2800)*.008;
+  let microNod=expressive?(Math.sin(t/460)*.02+a*.022):Math.sin(t/2200)*.009;
+  let moodTilt=joy?Math.sin(t/480)*.035:wow?-.025:soft?.026:0;
+  let moodNod=joy?-0.025+Math.sin(t/390)*.02:wow?-0.045:soft?.042:0;
+  let targetTilt=(soft?-.022:joy?.018:wow?.01:qn?.022:sry?-.014:0)-lookX*.055+microTilt+moodTilt;
+  let targetNod=(soft?.034:qn?-.025:sry?.035:0)+pitch*.07+microNod+moodNod+(idleTooLong?Math.sin(t/900)*.028:0);
 
-  tilt+=(targetTilt-tilt)*.11;
-  nod+=(targetNod-nod)*.11;
+  tilt+=(targetTilt-tilt)*.13;
+  nod+=(targetNod-nod)*.13;
 
   ctx.setTransform(.75,0,0,.75,0,0);
   ctx.translate(512,620);
-  ctx.translate(lookX*28,nod*160+lookY*14);
+  ctx.translate(turnX*.55,nod*160+lookY*14);
   ctx.rotate(tilt);
-  ctx.scale(1.02,1.02+breath*.0012);
-  ctx.translate(-512,-620+breath+(expressive?Math.sin(t/(soft?580:340))*1.6:0));
-  ctx.drawImage(img,0,0,1024,1024);
+  ctx.scale(1.02+breath*.0008,1.02+breath*.0018);
+  ctx.translate(-512,-620+breath+(expressive?Math.sin(t/(soft?580:340))*2.4:0));
 
   let W=img.naturalWidth/1024,H=img.naturalHeight/1024;
+  // Horizontal head-turn perspective strip remap across face width
+  let yawNorm=clip(turnX/48,-0.85,0.85);
+  for(let sx=260;sx<764;sx+=4){
+    let nx=(sx-512)/252;
+    let persp=1 - yawNorm*nx*0.18;
+    let dx=512 + (sx-512)*persp + yawNorm*28*(1 - nx*nx*0.45);
+    let dw=4.1*persp;
+    ctx.drawImage(img,sx*W,0,4.1*W,1024*H,dx,0,dw,1024);
+  }
 
-  // Lip center line calibrated to seam: 575
+  // Lip center line calibrated to seam: 575, with strong emotion lift/open
+  let mouthLift=(joy?-4.5:wow?3.5:soft?1.5:0);
+  let smileBoost=joy?(1.22+Math.max(0,Math.sin(t/450))*.18):wow?1.35:soft?.92:1.0;
   for(let x=474;x<550;x+=2){
     let d=(x-512)/38,k=Math.max(0,1-d*d);
-    let seam=575+1.8*Math.cos(d*2.5);
-    let heightMult=(vowelType==='A')?1.08:(vowelType==='IE')?.58:(vowelType==='O')?.95:.75;
-    let widthMult=(vowelType==='IE')?1.06:(vowelType==='U'||vowelType==='O')?.86:1.0;
-    let openH=level*14.0*k*heightMult;
-    let up=seam-openH*0.35-(joy?1.3:0)*k;
-    let down=seam+openH*0.65;
-    let dx=512+(x-512)*widthMult-round*1.5*d*k;
+    let seam=575+1.8*Math.cos(d*2.5)+mouthLift*k;
+    let heightMult=((vowelType==='A')?1.08:(vowelType==='IE')?.58:(vowelType==='O')?.95:.75)*smileBoost;
+    let widthMult=(joy?1.14:wow?.92:(vowelType==='IE')?1.06:(vowelType==='U'||vowelType==='O')?.86:1.0);
+    let openH=level*15.5*k*heightMult+(wow&&expressive?3.2*k:0);
+    let up=seam-openH*0.38-(joy?2.8:wow?2.2:0)*k;
+    let down=seam+openH*0.68+(joy?1.6:wow?2.4:0)*k;
+    let dx=512+(x-512)*widthMult-round*1.5*d*k+yawNorm*12;
     let ww=2.25*widthMult;
 
-    ctx.drawImage(img,x*W,553*H,2.2*W,(seam-553)*H,dx,553,ww,Math.max(0,up-553));
+    ctx.drawImage(img,x*W,553*H,2.2*W,(seam-553)*H,dx,553+mouthLift*.4,ww,Math.max(0,up-(553+mouthLift*.4)));
     if(down-up>0.6){
       ctx.fillStyle='#3b151c';
       ctx.fillRect(dx,up,ww,down-up);
@@ -125,15 +139,17 @@ function draw(t){
     ctx.drawImage(img,x*W,seam*H,2.2*W,(609-seam)*H,dx,down,ww,Math.max(0,609-down));
   }
 
+  // Strong emotion-driven brow & eye-lid expression
+  let moodBrow=joy?-4.5:wow?-13:soft?5.5:0;
   for(let cx of [414,610])for(let x=cx-74;x<cx+74;x+=3){
     let w=Math.cos((x-cx)/74*Math.PI/2)**2;
     let isLeftEye=cx===414;
     let qnOffset=qn?(isLeftEye?-6:-2.5):0;
     let sryOffset=sry?(w>.5?-4:1.5):0;
-    let dy=w*(wow?-7:soft?-2.5:joy?-1.5:qnOffset+sryOffset);
+    let dy=w*(wow?-7:soft?-2.5:joy?-1.5:qnOffset+sryOffset)+moodBrow*w;
     if(dy!==0){
-      ctx.drawImage(img,x*W,330*H,3.5*W,48*H,x,330,3.5,48+dy);
-      ctx.drawImage(img,x*W,378*H,3.5*W,34*H,x,378+dy,3.5,34-dy);
+      ctx.drawImage(img,x*W,330*H,3.5*W,48*H,x+yawNorm*10,330,3.5,48+dy);
+      ctx.drawImage(img,x*W,378*H,3.5*W,34*H,x+yawNorm*10,378+dy,3.5,34-dy);
     }
   }
 
