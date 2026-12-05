@@ -231,18 +231,20 @@ function draw(t){
     ctx.drawImage(g.atlas,(ix+8)*301,(iy+4)*57,301,57,361+yawNorm*14,366,301,57);
   }
 
-  // Blink directly over the actual eye positions (x~442 and x~582, y~376) aligned with head turn
+  // Smooth full-lid blink aligned with actual eye centers (x: 438, 586 / y: 368..396) & head turn
   if(blinkAmt>0.01){
-    for(let cx of [442,582]){
-      let halfW=36;
+    for(let cx of [438,586]){
+      let halfW=30;
       for(let x=cx-halfW;x<cx+halfW;x+=2){
-        let bw=Math.cos((x-cx)/halfW*Math.PI/2)**2;
-        let closeH=22*blinkAmt*bw;
-        if(closeH>0.3){
+        let normX=(x-cx)/halfW;
+        let env=Math.sqrt(Math.max(0,1-normX*normX));
+        let lidSpan=26*blinkAmt*(0.35+0.65*env);
+        if(lidSpan>0.4){
           let sx=x+yawNorm*14;
-          ctx.drawImage(img,x*W,362*H,2.2*W,14*H,sx,362+closeH*0.55,2.2,Math.max(1,14+closeH*0.45));
-          ctx.fillStyle='rgba(205,158,136,'+(0.55*blinkAmt*bw).toFixed(2)+')';
-          ctx.fillRect(sx,374,2.2,closeH);
+          let topY=368;
+          ctx.drawImage(img,x*W,(topY-8)*H,2.2*W,12*H,sx,topY-8+lidSpan*0.45,2.2,12);
+          ctx.fillStyle='rgba(212,164,142,'+(0.78*blinkAmt*(0.4+0.6*env)).toFixed(2)+')';
+          ctx.fillRect(sx,topY+2,2.2,lidSpan);
         }
       }
     }
